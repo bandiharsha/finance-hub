@@ -1,5 +1,5 @@
 import Dexie, { type Table } from "dexie";
-import type { BalanceCheckpoint, CardProfile, Category, FinanceTransaction, FinancialAccount, LedgerPosting, StatementImportRecord, StagedStatementRow } from "./types";
+import type { BalanceCheckpoint, CardProfile, Category, FinanceTransaction, FinancialAccount, InvestmentAsset, InvestmentEvent, LedgerPosting, StatementImportRecord, StagedStatementRow } from "./types";
 
 export class FinanceDatabase extends Dexie {
   accounts!: Table<FinancialAccount, string>;
@@ -10,6 +10,8 @@ export class FinanceDatabase extends Dexie {
   checkpoints!: Table<BalanceCheckpoint, string>;
   statementImports!: Table<StatementImportRecord, string>;
   statementRows!: Table<StagedStatementRow, string>;
+  investments!: Table<InvestmentAsset, string>;
+  investmentEvents!: Table<InvestmentEvent, string>;
 
   constructor() {
     super("finance-hub-v1");
@@ -74,6 +76,18 @@ export class FinanceDatabase extends Dexie {
       checkpoints: "id, accountId, recordedDate",
       statementImports: "id, &fileHash, importedAt, format",
       statementRows: "id, importId, date, accountKey, mappedAccountId, status, statementRowId"
+    });
+    this.version(4).stores({
+      accounts: "id, kind, isActive",
+      categories: "id, kind, name",
+      transactions: "id, date, kind, sourceAccountId, destinationAccountId, status",
+      postings: "id, transactionId, accountId, ledgerAccount",
+      cardProfiles: "accountId",
+      checkpoints: "id, accountId, recordedDate",
+      statementImports: "id, &fileHash, importedAt, format",
+      statementRows: "id, importId, date, accountKey, mappedAccountId, status, statementRowId",
+      investments: "id, kind, name, symbol",
+      investmentEvents: "id, &transactionId, investmentId, kind, date"
     });
   }
 }

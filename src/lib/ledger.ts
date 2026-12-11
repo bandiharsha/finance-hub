@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { db } from "../db";
-import type { FinanceTransaction, FinancialAccount, LedgerPosting, PostingSide, StagedStatementRow } from "../types";
+import type { FinanceTransaction, FinancialAccount, InvestmentAsset, InvestmentEvent, LedgerPosting, PostingSide, StagedStatementRow } from "../types";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
   const parsed = new Date(`${value}T00:00:00.000Z`);
@@ -28,6 +28,13 @@ const postingSchema = z.object({
   side: z.enum(["debit", "credit"]),
   amountPaise: z.number().int().positive().safe()
 });
+
+const investmentEventSchema = z.object({
+  id: z.string().min(1), transactionId: z.string().min(1), investmentId: z.string().min(1),
+  kind: z.enum(["purchase", "fd_open"]), date: isoDate, amountPaise: z.number().int().positive().safe(),
+  quantityMilli: z.number().int().positive().safe().optional(), unitPricePaise: z.number().int().positive().safe().optional(),
+  annualRateBps: z.number().int().positive().safe().optional(), maturityDate: isoDate.optional()
+}).strict();
 
 /**
  * Ledger convention: assets rise with debits; liabilities, equity, and income
@@ -59,7 +66,7 @@ function accountLedgerName(account: FinancialAccount) {
 type LedgerBatchEntry = { transaction: FinanceTransaction; postings: Omit<LedgerPosting, "id" | "transactionId">[] };
 
 /** Validate and append a batch atomically. Optional statement row updates commit with the journal. */
-export async function postTransactions(entries: LedgerBatchEntry[], statementRows: StagedStatementRow[] = []) {
+export async function postTransactions(entries: LedgerBatchEntry[], statementRows: StagedStatementRow[] = [], investmentData?: { asset?: InvestmentAsset; event: InvestmentEvent }) {
   if (!entries.length) throw new Error("Select at least one statement row to post.");
   const prepared = await Promise.all(entries.map(async ({ transaction, postings }) => {
     const validatedTransaction = transactionSchema.parse(transaction);
@@ -130,11 +137,27 @@ export async function postTransactions(entries: LedgerBatchEntry[], statementRow
 
   const transactionIds = prepared.map(entry => entry.transaction.id);
   if (new Set(transactionIds).size !== transactionIds.length) throw new Error("A batch contains duplicate statement transactions.");
-  await db.transaction("rw", db.transactions, db.postings, db.statementRows, async () => {
+  const validatedInvestmentEvent = investmentData ? investmentEventSchema.parse(investmentData.event) : undefined;
+  if (validatedInvestmentEvent) {
+    const entry = prepared.find(item => item.transaction.id === validatedInvestmentEvent.transactionId);
+    if (!entry || entry.transaction.kind !== "investment" || entry.transaction.amountPaise !== validatedInvestmentEvent.amountPaise || entry.transaction.date !== validatedInvestmentEvent.date) {
+      throw new Error("Investment details must match a posted investment transaction.");
+    }
+    if (validatedInvestmentEvent.id !== validatedInvestmentEvent.transactionId) throw new Error("Investment event ID must match its ledger transaction ID.");
+    if (investmentData?.asset && investmentData.asset.id !== validatedInvestmentEvent.investmentId) throw new Error("New investment details do not match the selected holding.");
+  }
+  await db.transaction("rw", [db.transactions, db.postings, db.statementRows, db.investments, db.investmentEvents], async () => {
     const existing = await db.transactions.bulkGet(transactionIds);
     if (existing.some(Boolean)) throw new Error("One or more selected statement rows were already posted. Refresh the review and try again.");
+    if (validatedInvestmentEvent) {
+      const asset = await db.investments.get(validatedInvestmentEvent.investmentId);
+      if (!asset && !investmentData?.asset) throw new Error("The selected investment holding does not exist.");
+      if (asset && investmentData?.asset) throw new Error("The new investment holding ID already exists.");
+      if (investmentData?.asset) await db.investments.add(investmentData.asset);
+    }
     await db.transactions.bulkAdd(prepared.map(entry => entry.transaction));
     await db.postings.bulkAdd(prepared.flatMap(entry => entry.postings));
+    if (validatedInvestmentEvent) await db.investmentEvents.add(validatedInvestmentEvent);
     if (statementRows.length) await db.statementRows.bulkPut(statementRows);
   });
 }

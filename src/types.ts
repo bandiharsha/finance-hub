@@ -54,6 +54,29 @@ export interface CardProfile {
   creditLimitPaise: number;
 }
 
+export type InvestmentKind = "mutual_fund" | "stock" | "etf" | "fixed_deposit" | "nps";
+export interface InvestmentAsset {
+  id: string;
+  name: string;
+  kind: InvestmentKind;
+  symbol?: string;
+  latestPricePaisePerUnit?: number;
+  priceAsOf?: string;
+}
+
+export interface InvestmentEvent {
+  id: string;
+  transactionId: string;
+  investmentId: string;
+  kind: "purchase" | "fd_open";
+  date: string;
+  amountPaise: number;
+  quantityMilli?: number;
+  unitPricePaise?: number;
+  annualRateBps?: number;
+  maturityDate?: string;
+}
+
 export interface BalanceCheckpoint {
   id: string;
   accountId: string;

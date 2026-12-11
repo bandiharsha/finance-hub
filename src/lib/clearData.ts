@@ -9,7 +9,9 @@ export async function clearAllFinanceActivity(database: FinanceDatabase, today =
     database.cardProfiles,
     database.checkpoints,
     database.statementImports,
-    database.statementRows
+    database.statementRows,
+    database.investments,
+    database.investmentEvents
   ], async () => {
       const accounts = await database.accounts.toArray();
       await database.transactions.clear();
@@ -18,6 +20,8 @@ export async function clearAllFinanceActivity(database: FinanceDatabase, today =
       await database.checkpoints.clear();
       await database.statementImports.clear();
       await database.statementRows.clear();
+      await database.investmentEvents.clear();
+      await database.investments.clear();
       await database.accounts.bulkPut(accounts.map(account => ({ ...account, openingBalancePaise: 0, openingDate: today })));
     });
 }

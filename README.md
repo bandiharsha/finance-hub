@@ -51,6 +51,14 @@ The IndexedDB schema upgrade journals each non-zero opening balance against open
 
 The ledger module includes posting flows for card purchases, card repayments, and refunds. A repayment debits the card liability and credits the paying bank account; a bank or card refund reduces the matching expense category. Statement batches use the same ledger validation and balance rules as manual entries.
 
+## Accounts and investments
+
+Use **Accounts & cards → Add account** to set up a bank or credit card. Enter its opening balance and the date that balance applies to; card setup also records the limit, statement and due days, and optional repayment bank. Account setup creates a balanced opening-balance journal entry. Existing accounts can be renamed or archived/reactivated from account setup. Archiving keeps history and prevents the account from appearing in new-entry selectors; it does not delete ledger history.
+
+Use **Investments → Add investment** to create or add a contribution to a mutual fund/SIP, stock, ETF, or fixed deposit. Select the paying bank so the contribution posts as a bank asset decrease and an investment asset increase, with one linked investment event. Stock and ETF quantity × buy price must match the contribution to within one paise. Mutual funds can be recorded by contribution amount alone or with units and NAV. Fixed deposits record principal, annual rate, and maturity date. The invested cost is kept separately from consumer expenses, and the portfolio value uses a manually entered per-unit price when available; otherwise it shows cost (or FD principal). Manual prices do not change cost or bank balances.
+
+Investment V1 currently supports contributions/opening fixed deposits and manual valuations. It does not yet support selling/redeeming holdings, live market prices, recurring SIP automation, or projected FD interest. A fixed deposit's displayed value remains principal until interest/accrual support is added.
+
 ## V1 status
 
-The app includes the shell, theme switcher, local database, dashboard, account/card views, manual income, expense, transfer, and investment entry, plus local parsing, review, reconciliation, and explicit ledger posting for the supported PDF formats above. Card statement-cycle management, backup/restore, scheduled items, and fuller reporting remain to be implemented.
+The app includes the shell, theme switcher, local database, dashboard, account/card setup, manual income, expense, transfer, linked investment contributions and manual portfolio valuations, plus local parsing, review, reconciliation, and explicit ledger posting for the supported PDF formats above. Card statement-cycle management, backup/restore, scheduled items, investment sales/redemptions, live prices, and fuller reporting remain to be implemented.

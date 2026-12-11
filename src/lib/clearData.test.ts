@@ -16,10 +16,14 @@ afterAll(async () => { await Promise.all([testDb.accounts.clear(), testDb.catego
 
 describe("clearAllFinanceActivity", () => {
   it("clears ledger activity and resets opening balances while preserving account and category setup", async () => {
+    await testDb.investments.put({ id:"investment-test", name:"Synthetic fund", kind:"mutual_fund" });
+    await testDb.investmentEvents.put({ id:"investment-event-test", transactionId:"tx-test", investmentId:"investment-test", kind:"purchase", date:"2026-01-02", amountPaise:10000 });
     await clearAllFinanceActivity(testDb, "2026-12-11");
     expect(await testDb.transactions.count()).toBe(0);
     expect(await testDb.postings.count()).toBe(0);
     expect(await testDb.accounts.get("bank-test")).toMatchObject({ openingBalancePaise:0, openingDate:"2026-12-11", name:"Synthetic bank" });
     expect(await testDb.categories.count()).toBe(1);
+    expect(await testDb.investments.count()).toBe(0);
+    expect(await testDb.investmentEvents.count()).toBe(0);
   });
 });
