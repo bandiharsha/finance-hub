@@ -30,7 +30,9 @@ jobs:
       - name: Build application
         run: npm run build
       - name: Configure Pages
-        uses: actions/configure-pages@v5`r`n        with:`r`n          enablement: true
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3
         with:
@@ -45,4 +47,5 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
 
