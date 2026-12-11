@@ -39,6 +39,18 @@ describe("statement to ledger matching", () => {
     expect(matchStatementRow(statementRow({ date: "2026-10-26", amountPaise: 1113200, suggestion: "card_payment" }), bank, [payment]).state).toBe("New");
   });
 
+  it("pairs bank debits with card-statement payments across saved reviews", () => {
+    const bankPayment = statementRow({ importId: "bank-statement", suggestion: "card_payment", amountPaise: 1113200 });
+    const cardPayment = statementRow({ id: "card-row", importId: "card-statement", accountKind: "credit_card", mappedAccountId: card.id,
+      accountKey: "card", accountLabel: "Card A", direction: "credit", suggestion: "card_payment", amountPaise: 1113171 });
+    const bankMatch = matchStatementRow(bankPayment, bank, [], [cardPayment]);
+    const cardMatch = matchStatementRow(cardPayment, card, [], [bankPayment]);
+    expect(bankMatch.state).toBe("Possible match");
+    expect(bankMatch.difference).toBe(29);
+    expect(cardMatch.state).toBe("Possible match");
+    expect(matchStatementRow({ ...bankPayment, amountPaise: 1114000 }, bank, [], [cardPayment]).state).toBe("New");
+  });
+
   it("does not auto-match duplicate ledger candidates or reversed entries", () => {
     const duplicate = transaction({ id: "tx-2" });
     expect(matchStatementRow(statementRow(), bank, [transaction(), duplicate]).state).toBe("Possible match");

@@ -38,7 +38,11 @@ export default function StatementImport() {
     for (const row of current?.rows ?? []) if (!values.has(row.accountKey)) values.set(row.accountKey, row.mappedAccountId);
     return values;
   }, [current?.rows]);
-  const matches = useMemo(() => new Map((current?.rows ?? []).map(row => [row.id, matchStatementRow(row, accounts.find(account => account.id === row.mappedAccountId), transactions)])), [current?.rows, accounts, transactions]);
+  const otherStatementRows = useMemo(() => {
+    const currentImportId = current?.rows[0]?.importId;
+    return savedReviews.flatMap(review => review.rows).filter(row => row.importId !== currentImportId);
+  }, [savedReviews, current?.rows]);
+  const matches = useMemo(() => new Map((current?.rows ?? []).map(row => [row.id, matchStatementRow(row, accounts.find(account => account.id === row.mappedAccountId), transactions, otherStatementRows)])), [current?.rows, accounts, transactions, otherStatementRows]);
   const matchedCount = [...matches.values()].filter(match => match.state === "Matched").length;
   const possibleCount = [...matches.values()].filter(match => match.state === "Possible match").length;
   const newCount = (current?.rows.length ?? 0) - matchedCount - possibleCount;
@@ -123,7 +127,7 @@ export default function StatementImport() {
     {current && <>
       <div className="statement-title-row"><div><p className="eyebrow">{current.parsed.issuer}{current.parsed.periodStart && current.parsed.periodEnd ? ` · ${current.parsed.periodStart} to ${current.parsed.periodEnd}` : ""}</p><h2>{current.filename}</h2><p>{current.rows.length} transactions found · {current.id ? "Saved locally" : "Not saved yet"}</p></div>{!current.id && <button className="primary-button" disabled={busy} onClick={() => void saveReview()}><Check size={16}/> Save review locally</button>}</div>
       <div className="statement-metrics">
-        <StatementMetric label="Matched" value={String(matchedCount)} detail="Exact date, account and amount" tone="green"/>
+        <StatementMetric label="Matched" value={String(matchedCount)} detail="Exact ledger or cross-statement match" tone="green"/>
         <StatementMetric label="Possible match" value={String(possibleCount)} detail="Within one day / ₹1" tone="orange"/>
         <StatementMetric label="New rows" value={String(newCount)} detail="No ledger match found" tone="blue"/>
       </div>

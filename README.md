@@ -27,7 +27,7 @@ The current parser supports these statement layouts:
 - ICICI Bank transaction statements (debit/credit rows and running balances).
 - SBI Card statements (purchases, fees, payments, statement total due and payment due date).
 
-Rows are mapped to one of the existing bank/card accounts. Reconciliation labels an exact match only when account, date and paise amount match; near matches within one day and ₹1 are suggestions for review. Statement checks show the parsed count/totals and running balance arithmetic. Nothing is posted to the ledger automatically; the current screen is a local staging and comparison workflow. Scanned/image-only and password-protected PDFs are not supported yet.
+Rows are mapped to one of the existing bank/card accounts. Reconciliation labels an exact match only when account, date and paise amount match; near matches within one day and ₹1 are suggestions for review. Saved reviews can also pair a bank-side card repayment with its card-statement payment credit, flagging any amount/date variance. Statement checks show parsed counts/totals and running balance arithmetic. Nothing is posted to the ledger automatically; the current screen is a local staging and comparison workflow. Scanned/image-only and password-protected PDFs are not supported yet.
 
 The sample account suggestions follow the requested mapping: ICICI → Bank A, SBI → Bank B, Paytm SBI Rupay → Card A, SBI Card → Card B. Confirm the account selection before saving a review.
 
