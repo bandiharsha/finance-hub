@@ -19,6 +19,50 @@ export class FinanceDatabase extends Dexie {
       cardProfiles: "accountId",
       checkpoints: "id, accountId, recordedDate"
     });
+    this.version(2).stores({
+      accounts: "id, kind, isActive",
+      categories: "id, kind, name",
+      transactions: "id, date, kind, sourceAccountId, destinationAccountId, status",
+      postings: "id, transactionId, accountId, ledgerAccount",
+      cardProfiles: "accountId",
+      checkpoints: "id, accountId, recordedDate"
+    }).upgrade(async tx => {
+      const accounts = await tx.table("accounts").toArray() as FinancialAccount[];
+      const transactions = tx.table("transactions");
+      const postings = tx.table("postings");
+
+      // Move legacy opening balances into the journal so every balance has a
+      // matching equity line. The deterministic ID makes this migration safe
+      // to retry if an earlier upgrade was interrupted.
+      for (const account of accounts) {
+        const amountPaise = Math.abs(account.openingBalancePaise);
+        const transactionId = `opening-${account.id}`;
+        if (!amountPaise || await transactions.get(transactionId)) continue;
+
+        const increasesOn = account.kind === "credit_card" ? "credit" : "debit";
+        const balanceSide = account.openingBalancePaise > 0
+          ? increasesOn
+          : increasesOn === "debit" ? "credit" : "debit";
+        const equitySide = balanceSide === "debit" ? "credit" : "debit";
+        const ledgerAccount = account.kind === "credit_card" ? "liabilities:credit_card" : `assets:${account.kind}`;
+
+        await transactions.add({
+          id: transactionId,
+          date: account.openingDate,
+          description: "Opening balance",
+          kind: "opening_balance",
+          amountPaise,
+          sourceAccountId: account.id,
+          entrySource: "manual",
+          status: "posted",
+          createdAt: account.createdAt
+        });
+        await postings.bulkAdd([
+          { id: `${transactionId}-p1`, transactionId, accountId: account.id, ledgerAccount, side: balanceSide, amountPaise },
+          { id: `${transactionId}-p2`, transactionId, ledgerAccount: "equity:opening_balances", side: equitySide, amountPaise }
+        ]);
+      }
+    });
   }
 }
 
@@ -41,8 +85,36 @@ export async function seedDemoData() {
     { id: "bills", name: "Bills & utilities", kind: "expense", color: "#d87979" },
     { id: "investment", name: "Investments", kind: "investment", color: "#299c91" }
   ];
-  await db.transaction("rw", db.accounts, db.categories, async () => {
+  const openingTransactions: FinanceTransaction[] = accounts
+    .filter(account => account.openingBalancePaise !== 0)
+    .map(account => ({
+      id: `opening-${account.id}`,
+      date: account.openingDate,
+      description: "Opening balance",
+      kind: "opening_balance",
+      amountPaise: Math.abs(account.openingBalancePaise),
+      sourceAccountId: account.id,
+      entrySource: "manual",
+      status: "posted",
+      createdAt: account.createdAt
+    }));
+  const openingPostings: LedgerPosting[] = accounts.flatMap(account => {
+    const amountPaise = Math.abs(account.openingBalancePaise);
+    if (!amountPaise) return [];
+    const transactionId = `opening-${account.id}`;
+    const increasesOn = account.kind === "credit_card" ? "credit" : "debit";
+    const balanceSide = account.openingBalancePaise > 0
+      ? increasesOn
+      : increasesOn === "debit" ? "credit" : "debit";
+    return [
+      { id: `${transactionId}-p1`, transactionId, accountId: account.id, ledgerAccount: account.kind === "credit_card" ? "liabilities:credit_card" : `assets:${account.kind}`, side: balanceSide, amountPaise },
+      { id: `${transactionId}-p2`, transactionId, ledgerAccount: "equity:opening_balances", side: balanceSide === "debit" ? "credit" : "debit", amountPaise }
+    ];
+  });
+  await db.transaction("rw", db.accounts, db.categories, db.transactions, db.postings, async () => {
     await db.accounts.bulkAdd(accounts);
     await db.categories.bulkAdd(categories);
+    if (openingTransactions.length) await db.transactions.bulkAdd(openingTransactions);
+    if (openingPostings.length) await db.postings.bulkAdd(openingPostings);
   });
 }

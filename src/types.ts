@@ -1,5 +1,5 @@
 export type AccountKind = "bank" | "credit_card" | "cash" | "investment";
-export type TransactionKind = "income" | "expense" | "transfer" | "card_purchase" | "card_payment" | "investment";
+export type TransactionKind = "opening_balance" | "income" | "expense" | "refund" | "transfer" | "card_purchase" | "card_payment" | "investment";
 export type PostingSide = "debit" | "credit";
 
 export interface FinancialAccount {
@@ -39,7 +39,8 @@ export interface FinanceTransaction {
 export interface LedgerPosting {
   id: string;
   transactionId: string;
-  accountId: string;
+  /** Present when this line belongs to a tracked bank, card, cash, or investment account. */
+  accountId?: string;
   ledgerAccount: string;
   side: PostingSide;
   amountPaise: number;

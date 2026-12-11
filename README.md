@@ -30,7 +30,12 @@ For a GitHub Pages project site, set `base` in `vite.config.ts` to `"/REPOSITORY
 - Investment contributions are tracked separately from consumption expenses.
 - Statement imports are staged for review; never silently overwrite manual records.
 
+## Ledger foundation
+
+The IndexedDB schema upgrade journals each non-zero opening balance against opening-balance equity. Account balances are then calculated from postings, so opening balances and later activity use the same ledger path. Posting writes validate positive integer paise, balanced debit and credit totals, account references, and transaction-specific rules before saving the transaction and its postings atomically.
+
+The ledger module includes posting flows for card purchases, card repayments, and refunds. A repayment debits the card liability and credits the paying bank account; a refund credits the original expense category. The current entry form does not yet expose these flows.
+
 ## V1 status
 
-This initial implementation includes the app shell, theme switcher, local database schema, ledger posting helpers, dashboard, account/card views, and manual transaction entry. PDF statement parsing, reconciliation review, backup/restore, scheduled items, and full reporting are planned next.
-
+The starter includes the app shell, theme switcher, local database, dashboard, account/card views, and manual income, expense, transfer, and investment entry. Card statement cycles and due dates, the card purchase and repayment UI, PDF statement parsing, reconciliation review, backup/restore, scheduled items, and full reporting remain to be implemented.

@@ -100,12 +100,12 @@ function AddTransaction({onClose,onSaved}:{onClose:()=>void;onSaved:()=>void}) {
       const id=crypto.randomUUID();
       const transaction:FinanceTransaction={id,date,description:description.trim(),kind,amountPaise:paise,categoryId:kind==="transfer"?undefined:categoryId,sourceAccountId:accountId,destinationAccountId:kind==="transfer"?destinationId:undefined,entrySource:"manual",status:"posted",createdAt:new Date().toISOString()};
       let postings;
-      if(kind==="income") postings=[makePosting(accountId,"asset:bank","debit",paise),makePosting("income","income:salary","credit",paise)];
-      else if(kind==="expense") postings=[makePosting("expense","expense:general","debit",paise),makePosting(accountId,"asset:bank","credit",paise)];
-      else if(kind==="investment") postings=[makePosting("asset:investment","asset:investment","debit",paise),makePosting(accountId,"asset:bank","credit",paise)];
+      if(kind==="income") postings=[makePosting(accountId,"assets:bank","debit",paise),makePosting(undefined,`income:${categoryId||"other"}`,"credit",paise)];
+      else if(kind==="expense") postings=[makePosting(undefined,`expenses:${categoryId||"general"}`,"debit",paise),makePosting(accountId,"assets:bank","credit",paise)];
+      else if(kind==="investment") postings=[makePosting(undefined,"assets:investment","debit",paise),makePosting(accountId,"assets:bank","credit",paise)];
       else {
         if(accountId===destinationId) throw new Error("Choose two different accounts for a transfer.");
-        postings=[makePosting(destinationId,"asset:bank","debit",paise),makePosting(accountId,"asset:bank","credit",paise)];
+        postings=[makePosting(destinationId,"assets:bank","debit",paise),makePosting(accountId,"assets:bank","credit",paise)];
       }
       setSaving(true);
       await postTransaction(transaction,postings);
