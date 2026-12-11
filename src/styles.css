@@ -39,3 +39,4 @@
 .statement-post-cell select{display:block;max-width:230px;margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;font-size:9px}
 .post-row-choice{display:flex!important;align-items:center;gap:6px;white-space:nowrap}
 .post-row-choice input{accent-color:#278a60}
+.clear-data-card{border-color:#e5caca}.danger-button{border:1px solid #d99a9a;border-radius:8px;background:#fff7f6;color:#a63434;font-size:10px;font-weight:700;padding:10px 13px;white-space:nowrap}.danger-button:disabled{opacity:.45;cursor:not-allowed}.clear-confirm-label{display:grid;gap:6px;margin-top:12px;font-size:10px;font-weight:700;color:var(--muted)}.clear-confirm-label input{height:38px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:var(--input);color:var(--text)}:root[data-theme="dark"] .danger-button{background:#392627;color:#ffb0ad;border-color:#694143}
