@@ -15,6 +15,31 @@ export type InvestmentPurchaseInput = {
   annualRateBps?: number;
   maturityDate?: string;
 };
+export type ImportedOpeningHolding = { id:string; name:string; kind:InvestmentKind; date:string; amountPaise:number; quantityMilli?:number; unitPricePaise?:number; symbol?:string; annualRateBps?:number; maturityDate?:string };
+
+/** Imports an existing position as an opening asset; it never touches a bank account. */
+export async function importOpeningHoldings(rows: ImportedOpeningHolding[], database: FinanceDatabase = db) {
+  if (!rows.length) throw new Error("The import file contains no holdings.");
+  const ids = rows.map(row=>row.id);
+  if (new Set(ids).size !== ids.length) throw new Error("The import file contains duplicate holding IDs.");
+  for (const row of rows) {
+    if (!row.id || !row.name.trim() || !isValidDate(row.date) || !Number.isSafeInteger(row.amountPaise) || row.amountPaise <= 0) throw new Error(`Invalid opening holding: ${row.name || row.id}.`);
+    if (row.quantityMilli !== undefined && (!Number.isSafeInteger(row.quantityMilli) || row.quantityMilli <= 0)) throw new Error(`Invalid quantity for ${row.name}.`);
+    if (row.unitPricePaise !== undefined && (!Number.isSafeInteger(row.unitPricePaise) || row.unitPricePaise <= 0)) throw new Error(`Invalid buy price for ${row.name}.`);
+    if (row.kind === "fixed_deposit" && (!row.annualRateBps || !row.maturityDate || !isValidDate(row.maturityDate))) throw new Error(`Missing FD rate or maturity for ${row.name}.`);
+  }
+  await database.transaction("rw", [database.transactions,database.postings,database.investments,database.investmentEvents], async()=>{
+    if ((await database.investments.bulkGet(ids)).some(Boolean)) throw new Error("One or more holdings already exist. Nothing was imported.");
+    for (const row of rows) {
+      const transactionId=`opening-import-${row.id}`;
+      const event:InvestmentEvent={id:transactionId,transactionId,investmentId:row.id,kind:"opening_import",date:row.date,amountPaise:row.amountPaise,...(row.quantityMilli?{quantityMilli:row.quantityMilli}:{}),...(row.unitPricePaise?{unitPricePaise:row.unitPricePaise}:{}),...(row.annualRateBps?{annualRateBps:row.annualRateBps}:{}),...(row.maturityDate?{maturityDate:row.maturityDate}:{})};
+      await database.investments.add({id:row.id,name:row.name.trim(),kind:row.kind,...(row.symbol?{symbol:row.symbol}:{})});
+      await database.transactions.add({id:transactionId,date:row.date,description:`Opening investment · ${row.name}`,kind:"opening_balance",amountPaise:row.amountPaise,notes:"Opening holding import; no cash movement.",entrySource:"manual",status:"posted",createdAt:new Date().toISOString()});
+      await database.postings.bulkAdd([{id:`${transactionId}-p1`,transactionId,ledgerAccount:`assets:investment:${row.id}`,side:"debit",amountPaise:row.amountPaise},{id:`${transactionId}-p2`,transactionId,ledgerAccount:"equity:opening_investments",side:"credit",amountPaise:row.amountPaise}]);
+      await database.investmentEvents.add(event);
+    }
+  });
+}
 
 function isValidDate(value: string) {
   const parsed = new Date(`${value}T00:00:00.000Z`);

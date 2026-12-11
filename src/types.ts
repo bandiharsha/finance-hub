@@ -68,7 +68,7 @@ export interface InvestmentEvent {
   id: string;
   transactionId: string;
   investmentId: string;
-  kind: "purchase" | "fd_open";
+  kind: "purchase" | "fd_open" | "opening_import";
   date: string;
   amountPaise: number;
   quantityMilli?: number;
