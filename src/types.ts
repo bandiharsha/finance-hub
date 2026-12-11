@@ -62,3 +62,49 @@ export interface BalanceCheckpoint {
   calculatedBalancePaise: number;
   differencePaise: number;
 }
+
+export interface StatementTotals {
+  debitsPaise: number;
+  creditsPaise: number;
+  openingBalancePaise?: number;
+  closingBalancePaise?: number;
+  statementDuePaise?: number;
+  cardPreviousBalancePaise?: number;
+  cardPaymentsPaise?: number;
+  cardPurchasesPaise?: number;
+  cardFeesPaise?: number;
+  minimumDuePaise?: number;
+  paymentDueDate?: string;
+}
+
+export interface StatementImportRecord {
+  id: string;
+  fileHash: string;
+  filename: string;
+  format: "paytm-upi" | "icici-bank" | "sbi-card";
+  issuer: string;
+  periodStart?: string;
+  periodEnd?: string;
+  importedAt: string;
+  rowCount: number;
+  totals: StatementTotals;
+  checks: Array<{ label: string; expected: string; actual: string; differencePaise?: number; passed: boolean; detail?: string }>;
+}
+
+export interface StagedStatementRow {
+  id: string;
+  importId: string;
+  statementRowId: string;
+  date: string;
+  description: string;
+  amountPaise: number;
+  direction: "debit" | "credit";
+  accountKey: string;
+  accountLabel: string;
+  accountKind: "bank" | "credit_card";
+  suggestion: TransactionKind;
+  balancePaise?: number;
+  mappedAccountId: string;
+  status: "staged" | "matched" | "ignored";
+  matchedTransactionId?: string;
+}

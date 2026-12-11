@@ -1,5 +1,5 @@
 import Dexie, { type Table } from "dexie";
-import type { BalanceCheckpoint, CardProfile, Category, FinanceTransaction, FinancialAccount, LedgerPosting } from "./types";
+import type { BalanceCheckpoint, CardProfile, Category, FinanceTransaction, FinancialAccount, LedgerPosting, StatementImportRecord, StagedStatementRow } from "./types";
 
 export class FinanceDatabase extends Dexie {
   accounts!: Table<FinancialAccount, string>;
@@ -8,6 +8,8 @@ export class FinanceDatabase extends Dexie {
   postings!: Table<LedgerPosting, string>;
   cardProfiles!: Table<CardProfile, string>;
   checkpoints!: Table<BalanceCheckpoint, string>;
+  statementImports!: Table<StatementImportRecord, string>;
+  statementRows!: Table<StagedStatementRow, string>;
 
   constructor() {
     super("finance-hub-v1");
@@ -62,6 +64,16 @@ export class FinanceDatabase extends Dexie {
           { id: `${transactionId}-p2`, transactionId, ledgerAccount: "equity:opening_balances", side: equitySide, amountPaise }
         ]);
       }
+    });
+    this.version(3).stores({
+      accounts: "id, kind, isActive",
+      categories: "id, kind, name",
+      transactions: "id, date, kind, sourceAccountId, destinationAccountId, status",
+      postings: "id, transactionId, accountId, ledgerAccount",
+      cardProfiles: "accountId",
+      checkpoints: "id, accountId, recordedDate",
+      statementImports: "id, &fileHash, importedAt, format",
+      statementRows: "id, importId, date, accountKey, mappedAccountId, status, statementRowId"
     });
   }
 }
