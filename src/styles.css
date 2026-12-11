@@ -31,3 +31,11 @@
 .account-edit-row label{margin:9px 0}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 @media(max-width:760px){.heading-actions{gap:6px;flex-wrap:wrap;justify-content:flex-end}.date-chip{min-width:130px;max-width:150px}}
+.statement-post-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0 14px}
+.statement-post-actions>div{display:flex;gap:16px}
+.statement-post-actions small{width:100%;font-size:9px;color:var(--muted)}
+.statement-post-actions .primary-button{white-space:nowrap}
+.statement-post-cell{min-width:230px}
+.statement-post-cell select{display:block;max-width:230px;margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;font-size:9px}
+.post-row-choice{display:flex!important;align-items:center;gap:6px;white-space:nowrap}
+.post-row-choice input{accent-color:#278a60}

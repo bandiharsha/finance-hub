@@ -27,7 +27,7 @@ The current parser supports these statement layouts:
 - ICICI Bank transaction statements (debit/credit rows and running balances).
 - SBI Card statements (purchases, fees, payments, statement total due and payment due date).
 
-Rows are mapped to one of the existing bank/card accounts. Reconciliation labels an exact match only when account, date and paise amount match; near matches within one day and ₹1 are suggestions for review. Saved reviews can also pair a bank-side card repayment with its card-statement payment credit, flagging any amount/date variance. Statement checks show parsed counts/totals and running balance arithmetic. Nothing is posted to the ledger automatically; the current screen is a local staging and comparison workflow. Scanned/image-only and password-protected PDFs are not supported yet.
+Rows are mapped to one of the existing bank/card accounts. Reconciliation labels an exact match only when account, date and paise amount match; near matches within one day and ₹1 are suggestions for review. Saved reviews can also pair a bank-side card repayment with its card-statement payment credit, flagging any amount/date variance. Statement checks show parsed counts/totals and running balance arithmetic. A failed tally blocks ledger posting. After saving a review, explicitly select the new rows to post, confirm the transaction classification and category, and choose the related bank/card account for transfers and repayments. Exact ledger matches are never posted again; possible matches are excluded from bulk selection. Paired bank/card repayment rows become one transaction. The selected batch, its balanced journal lines, and row statuses commit atomically, so a validation error leaves the whole batch unchanged. Dashboard balances refresh after a successful post. Scanned/image-only and password-protected PDFs are not supported yet.
 
 The sample account suggestions follow the requested mapping: ICICI → Bank A, SBI → Bank B, Paytm SBI Rupay → Card A, SBI Card → Card B. Confirm the account selection before saving a review.
 
@@ -49,8 +49,8 @@ For a GitHub Pages project site, set `base` in `vite.config.ts` to `"/REPOSITORY
 
 The IndexedDB schema upgrade journals each non-zero opening balance against opening-balance equity. Account balances are then calculated from postings, so opening balances and later activity use the same ledger path. Posting writes validate positive integer paise, balanced debit and credit totals, account references, and transaction-specific rules before saving the transaction and its postings atomically.
 
-The ledger module includes posting flows for card purchases, card repayments, and refunds. A repayment debits the card liability and credits the paying bank account; a refund credits the original expense category. The current entry form does not yet expose these flows.
+The ledger module includes posting flows for card purchases, card repayments, and refunds. A repayment debits the card liability and credits the paying bank account; a bank or card refund reduces the matching expense category. Statement batches use the same ledger validation and balance rules as manual entries.
 
 ## V1 status
 
-The app includes the shell, theme switcher, local database, dashboard, account/card views, manual income, expense, transfer, and investment entry, plus local parsing/staging and statement-to-ledger comparison for the supported PDF formats above. Card statement-cycle management, ledger posting from staged statement rows, backup/restore, scheduled items, and full reporting remain to be implemented.
+The app includes the shell, theme switcher, local database, dashboard, account/card views, manual income, expense, transfer, and investment entry, plus local parsing, review, reconciliation, and explicit ledger posting for the supported PDF formats above. Card statement-cycle management, backup/restore, scheduled items, and fuller reporting remain to be implemented.

@@ -105,6 +105,10 @@ export interface StagedStatementRow {
   suggestion: TransactionKind;
   balancePaise?: number;
   mappedAccountId: string;
-  status: "staged" | "matched" | "ignored";
+  status: "staged" | "matched" | "ignored" | "posted";
   matchedTransactionId?: string;
+  postingKind?: Exclude<TransactionKind, "opening_balance">;
+  postingCategoryId?: string;
+  relatedAccountId?: string;
+  approvedForPosting?: boolean;
 }

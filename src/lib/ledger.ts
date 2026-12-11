@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { db } from "../db";
-import type { FinanceTransaction, FinancialAccount, LedgerPosting, PostingSide } from "../types";
+import type { FinanceTransaction, FinancialAccount, LedgerPosting, PostingSide, StagedStatementRow } from "../types";
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
   const parsed = new Date(`${value}T00:00:00.000Z`);
@@ -56,92 +56,91 @@ function accountLedgerName(account: FinancialAccount) {
 }
 
 /** Validate and append the transaction and all journal lines atomically. */
-export async function postTransaction(
-  transaction: FinanceTransaction,
-  postings: Omit<LedgerPosting, "id" | "transactionId">[]
-) {
-  const validatedTransaction = transactionSchema.parse(transaction);
-  if (validatedTransaction.status !== "posted") {
-    throw new Error("Only posted transactions can be added to the ledger.");
-  }
-  if (postings.length < 2) throw new Error("A transaction needs at least two postings.");
-  const validatedPostings = z.array(postingSchema).min(2).parse(postings);
-  assertBalanced(validatedPostings);
+type LedgerBatchEntry = { transaction: FinanceTransaction; postings: Omit<LedgerPosting, "id" | "transactionId">[] };
 
-  const debitTotal = validatedPostings
-    .filter(posting => posting.side === "debit")
-    .reduce((total, posting) => total + posting.amountPaise, 0);
-  if (debitTotal !== validatedTransaction.amountPaise) {
-    throw new Error("The transaction amount must equal the total debits.");
-  }
+/** Validate and append a batch atomically. Optional statement row updates commit with the journal. */
+export async function postTransactions(entries: LedgerBatchEntry[], statementRows: StagedStatementRow[] = []) {
+  if (!entries.length) throw new Error("Select at least one statement row to post.");
+  const prepared = await Promise.all(entries.map(async ({ transaction, postings }) => {
+    const validatedTransaction = transactionSchema.parse(transaction);
+    if (validatedTransaction.status !== "posted") throw new Error("Only posted transactions can be added to the ledger.");
+    if (postings.length < 2) throw new Error("A transaction needs at least two postings.");
+    const validatedPostings = z.array(postingSchema).min(2).parse(postings);
+    assertBalanced(validatedPostings);
+    const debitTotal = validatedPostings.filter(posting => posting.side === "debit").reduce((total, posting) => total + posting.amountPaise, 0);
+    if (debitTotal !== validatedTransaction.amountPaise) throw new Error("The transaction amount must equal the total debits.");
 
-  const linkedAccountIds = [...new Set(validatedPostings.flatMap(posting => posting.accountId ? [posting.accountId] : []))];
-  const linkedAccounts = await db.accounts.bulkGet(linkedAccountIds);
-  const accountById = new Map<string, FinancialAccount>(
-    linkedAccounts.filter((account): account is FinancialAccount => Boolean(account)).map(account => [account.id, account] as const)
-  );
-  if (accountById.size !== linkedAccountIds.length) throw new Error("A posting references an account that does not exist.");
-  for (const posting of validatedPostings) {
-    if (!posting.accountId) continue;
-    const account = accountById.get(posting.accountId);
-    if (!account || posting.ledgerAccount !== accountLedgerName(account)) {
-      throw new Error(`Posting ledger does not match account ${posting.accountId}.`);
+    const linkedAccountIds = [...new Set(validatedPostings.flatMap(posting => posting.accountId ? [posting.accountId] : []))];
+    const linkedAccounts = await db.accounts.bulkGet(linkedAccountIds);
+    const accountById = new Map<string, FinancialAccount>(linkedAccounts.filter((account): account is FinancialAccount => Boolean(account)).map(account => [account.id, account] as const));
+    if (accountById.size !== linkedAccountIds.length) throw new Error("A posting references an account that does not exist.");
+    for (const posting of validatedPostings) {
+      if (!posting.accountId) continue;
+      const account = accountById.get(posting.accountId);
+      if (!account || posting.ledgerAccount !== accountLedgerName(account)) throw new Error(`Posting ledger does not match account ${posting.accountId}.`);
     }
-  }
 
-  const expectedCategoryKind = validatedTransaction.kind === "income"
-    ? "income"
-    : validatedTransaction.kind === "investment" ? "investment"
-      : ["expense", "refund", "card_purchase"].includes(validatedTransaction.kind) ? "expense" : undefined;
-  if (expectedCategoryKind) {
-    const category = validatedTransaction.categoryId ? await db.categories.get(validatedTransaction.categoryId) : undefined;
-    if (!category || category.kind !== expectedCategoryKind) throw new Error("Choose a category that matches the transaction type.");
-  }
+    const expectedCategoryKind = validatedTransaction.kind === "income" ? "income"
+      : validatedTransaction.kind === "investment" ? "investment"
+        : ["expense", "refund", "card_purchase"].includes(validatedTransaction.kind) ? "expense" : undefined;
+    if (expectedCategoryKind) {
+      const category = validatedTransaction.categoryId ? await db.categories.get(validatedTransaction.categoryId) : undefined;
+      if (!category || category.kind !== expectedCategoryKind) throw new Error("Choose a category that matches the transaction type.");
+    }
 
-  const hasPosting = (side: PostingSide, ledgerPrefix: string) => validatedPostings.some(posting =>
-    posting.side === side && posting.ledgerAccount.startsWith(ledgerPrefix)
-  );
-  const accountPosted = (accountId: string | undefined, kind: FinancialAccount["kind"], side: PostingSide) =>
-    Boolean(accountId && validatedPostings.some(posting => posting.accountId === accountId && posting.side === side && accountById.get(accountId)?.kind === kind));
-  switch (validatedTransaction.kind) {
-    case "income":
-      if (!accountPosted(validatedTransaction.sourceAccountId, "bank", "debit") || !hasPosting("credit", "income:")) throw new Error("Income must debit its bank account and credit income.");
-      break;
-    case "expense":
-      if (!accountPosted(validatedTransaction.sourceAccountId, "bank", "credit") || !hasPosting("debit", "expenses:")) throw new Error("An expense must debit an expense and credit its bank account.");
-      break;
-    case "refund":
-      if (!accountPosted(validatedTransaction.destinationAccountId, "bank", "debit") || !hasPosting("credit", "expenses:")) throw new Error("A refund must debit its bank account and reduce an expense category.");
-      break;
-    case "transfer":
-      if (!accountPosted(validatedTransaction.sourceAccountId, "bank", "credit") || !accountPosted(validatedTransaction.destinationAccountId, "bank", "debit") || validatedTransaction.sourceAccountId === validatedTransaction.destinationAccountId || hasPosting("debit", "expenses:") || hasPosting("credit", "income:")) {
-        throw new Error("A bank transfer must move value between bank accounts without income or expense lines.");
+    const hasPosting = (side: PostingSide, prefix: string) => validatedPostings.some(posting => posting.side === side && posting.ledgerAccount.startsWith(prefix));
+    const accountPosted = (accountId: string | undefined, kind: FinancialAccount["kind"], side: PostingSide) =>
+      Boolean(accountId && validatedPostings.some(posting => posting.accountId === accountId && posting.side === side && accountById.get(accountId)?.kind === kind));
+    switch (validatedTransaction.kind) {
+      case "income":
+        if (!accountPosted(validatedTransaction.sourceAccountId, "bank", "debit") || !hasPosting("credit", "income:")) throw new Error("Income must debit its bank account and credit income.");
+        break;
+      case "expense":
+        if (!accountPosted(validatedTransaction.sourceAccountId, "bank", "credit") || !hasPosting("debit", "expenses:")) throw new Error("An expense must debit an expense and credit its bank account.");
+        break;
+      case "refund": {
+        const destination = validatedTransaction.destinationAccountId ? accountById.get(validatedTransaction.destinationAccountId) : undefined;
+        const returnsToBank = destination?.kind === "bank" && accountPosted(destination.id, "bank", "debit");
+        const returnsToCard = destination?.kind === "credit_card" && accountPosted(destination.id, "credit_card", "debit");
+        if ((!returnsToBank && !returnsToCard) || !hasPosting("credit", "expenses:")) {
+          throw new Error("A refund must debit its bank account or card liability and reduce an expense category.");
+        }
+        break;
       }
-      break;
-    case "card_purchase":
-      if (!accountPosted(validatedTransaction.destinationAccountId, "credit_card", "credit") || !hasPosting("debit", "expenses:")) throw new Error("A card purchase must debit an expense and increase its card liability.");
-      break;
-    case "card_payment":
-      if (!accountPosted(validatedTransaction.destinationAccountId, "credit_card", "debit") || !accountPosted(validatedTransaction.sourceAccountId, "bank", "credit") || hasPosting("debit", "expenses:")) {
-        throw new Error("A card repayment must reduce card liability and credit a bank account, without an expense line.");
-      }
-      break;
-    case "investment":
-      if (!accountPosted(validatedTransaction.sourceAccountId, "bank", "credit") || !hasPosting("debit", "assets:investment")) throw new Error("An investment contribution must debit investments and credit its bank account.");
-      break;
-    case "opening_balance":
-      throw new Error("Opening balances are created by the database migration, not through transaction entry.");
-  }
-
-  const rows: LedgerPosting[] = validatedPostings.map((posting, index) => ({
-    ...posting,
-    id: `${validatedTransaction.id}-p${index + 1}`,
-    transactionId: validatedTransaction.id
+      case "transfer":
+        if (!accountPosted(validatedTransaction.sourceAccountId, "bank", "credit") || !accountPosted(validatedTransaction.destinationAccountId, "bank", "debit") || validatedTransaction.sourceAccountId === validatedTransaction.destinationAccountId || hasPosting("debit", "expenses:") || hasPosting("credit", "income:")) {
+          throw new Error("A bank transfer must move value between bank accounts without income or expense lines.");
+        }
+        break;
+      case "card_purchase":
+        if (!accountPosted(validatedTransaction.destinationAccountId, "credit_card", "credit") || !hasPosting("debit", "expenses:")) throw new Error("A card purchase must debit an expense and increase its card liability.");
+        break;
+      case "card_payment":
+        if (!accountPosted(validatedTransaction.destinationAccountId, "credit_card", "debit") || !accountPosted(validatedTransaction.sourceAccountId, "bank", "credit") || hasPosting("debit", "expenses:")) throw new Error("A card repayment must reduce card liability and credit a bank account, without an expense line.");
+        break;
+      case "investment":
+        if (!accountPosted(validatedTransaction.sourceAccountId, "bank", "credit") || !hasPosting("debit", "assets:investment")) throw new Error("An investment contribution must debit investments and credit its bank account.");
+        break;
+      case "opening_balance":
+        throw new Error("Opening balances are created by the database migration, not through transaction entry.");
+    }
+    const journalRows: LedgerPosting[] = validatedPostings.map((posting, index) => ({ ...posting, id: `${validatedTransaction.id}-p${index + 1}`, transactionId: validatedTransaction.id }));
+    return { transaction: validatedTransaction, postings: journalRows };
   }));
-  await db.transaction("rw", db.transactions, db.postings, async () => {
-    await db.transactions.add(validatedTransaction);
-    await db.postings.bulkAdd(rows);
+
+  const transactionIds = prepared.map(entry => entry.transaction.id);
+  if (new Set(transactionIds).size !== transactionIds.length) throw new Error("A batch contains duplicate statement transactions.");
+  await db.transaction("rw", db.transactions, db.postings, db.statementRows, async () => {
+    const existing = await db.transactions.bulkGet(transactionIds);
+    if (existing.some(Boolean)) throw new Error("One or more selected statement rows were already posted. Refresh the review and try again.");
+    await db.transactions.bulkAdd(prepared.map(entry => entry.transaction));
+    await db.postings.bulkAdd(prepared.flatMap(entry => entry.postings));
+    if (statementRows.length) await db.statementRows.bulkPut(statementRows);
   });
+}
+
+export async function postTransaction(transaction: FinanceTransaction, postings: Omit<LedgerPosting, "id" | "transactionId">[]) {
+  await postTransactions([{ transaction, postings }]);
 }
 
 export function makePosting(accountId: string | undefined, ledgerAccount: string, side: PostingSide, amountPaise: number) {
